@@ -40,6 +40,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
       - run: npm ci --no-audit --no-fund
@@ -58,4 +60,42 @@ jobs:
           name: folia-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
+  emulator-smoke:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: folia-android-debug
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r app-debug.apk
+            adb shell am start -W -n top.izuna.foliamajor/.MainActivity
+            sleep 20
+            adb shell pidof top.izuna.foliamajor
+            adb shell screencap -p /sdcard/folia-smoke.png
+            adb pull /sdcard/folia-smoke.png folia-smoke.png
+            adb logcat -d -t 5000 > folia-logcat.txt
+      - name: Save emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-evidence
+          path: |
+            folia-smoke.png
+            folia-logcat.txt
+          if-no-files-found: warn
           retention-days: 14

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { fetchFreeModels, type FreeModel } from '../../../services/ourFreeModelClient';
 import { isAiBridgeFetchAvailable } from '../../../services/aiNativeFetch';
 import { Check, Loader2, Sparkles, X } from 'lucide-react';
@@ -36,21 +36,26 @@ const AiProviderSettings: React.FC<AiProviderSettingsProps> = ({ settingsCardCla
         fetchFreeModels().then(value => { if (active) setModels(value); }).catch(() => { if (active) setModelError(true); });
         return () => { active = false; };
     }, [settings.provider]);
+    const testSequence = useRef(0);
+    useEffect(() => () => { testSequence.current += 1; }, []);
     const [testState, setTestState] = useState<TestState>('idle');
     const [testResult, setTestResult] = useState<AiConnectionTestResult | null>(null);
 
     // 即改即存：没有「保存」按钮，避免用户填完忘了提交。
     const update = (patch: Parameters<typeof writeAiSettings>[0]) => {
         setSettings(writeAiSettings(patch));
+        testSequence.current += 1;
         setTestState('idle');
         setTestResult(null);
     };
 
     const runTest = async () => {
         if (testState === 'running') return;
+        const sequence = ++testSequence.current;
         setTestState('running');
         setTestResult(null);
         const result = await testConfiguredAiConnection();
+        if (testSequence.current !== sequence) return;
         setTestResult(result);
         setTestState('done');
     };
