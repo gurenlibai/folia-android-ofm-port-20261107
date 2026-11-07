@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fetchFreeModels, type FreeModel } from '../../../services/ourFreeModelClient';
 import { isAiBridgeFetchAvailable } from '../../../services/aiNativeFetch';
+import FreeModelRoutingSettings from './FreeModelRoutingSettings';
 import { Check, Loader2, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -121,13 +122,14 @@ const AiProviderSettings: React.FC<AiProviderSettingsProps> = ({ settingsCardCla
                     <div className="space-y-2 text-left">
                         <label className="block space-y-1">
                             <span className="text-xs opacity-60">{t('options.freeModelSelect')}</span>
-                            <select className={fieldClass} style={{ color: 'var(--text-primary)' }} value={settings.ofmModel} onChange={event => update({ ofmModel: event.target.value })}>
+                            <select className={fieldClass} style={{ color: 'var(--text-primary)' }} value={settings.ofmModel} onChange={event => update({ ofmModel: event.target.value, ofmFallbackModels: settings.ofmFallbackModels.filter(id => id !== event.target.value) })}>
                                 {!models.some(model => model.id === settings.ofmModel) && <option value={settings.ofmModel}>{settings.ofmModel}</option>}
                                 {models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
                             </select>
                         </label>
                         {modelError && <p className="text-xs" role="alert">{t('options.freeModelCatalogFailed')}</p>}
                         <p className="text-xs opacity-70">{t('options.freeModelPrivacy')}</p>
+                        <FreeModelRoutingSettings settings={settings} models={models} fieldClass={fieldClass} update={update} />
                     </div>
                 ) : (
                     <>

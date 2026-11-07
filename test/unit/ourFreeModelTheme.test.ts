@@ -6,6 +6,17 @@ import { generateThemeWithConfiguredAi } from '../../src/services/aiThemeClient'
 describe('Kilo theme generation', () => {
     afterEach(() => vi.unstubAllGlobals());
 
+    it('uses a backup model after a Kilo error', async () => {
+        vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ provider: 'our-free-model', ofmModel: 'test/a', ofmFallbackModels: ['test/b'] }) });
+        const fetcher = vi.fn()
+            .mockResolvedValueOnce(new Response('', { status: 429 }))
+            .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ light: { name: 'Day' }, dark: { name: 'Night' } }) }, finish_reason: 'stop' }] })));
+        vi.stubGlobal('fetch', fetcher);
+        const theme = await generateThemeWithConfiguredAi('synthetic lyric');
+        expect(theme.light.name).toBe('Day');
+        expect(fetcher.mock.calls.map(([, init]) => JSON.parse(init.body).model)).toEqual(['test/a', 'test/b']);
+    });
+
     it('uses the configured free model, retries truncation, and parses a dual theme', async () => {
         vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ provider: 'our-free-model', ofmModel: 'test/free' }) });
         const fetcher = vi.fn()

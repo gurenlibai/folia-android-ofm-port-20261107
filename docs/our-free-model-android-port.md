@@ -11,7 +11,7 @@ This is a work-in-progress compatibility project, **not a complete port** of dsh
 | Account channels (LobsterAI, Qoder variants, TRAE, Cline, Loomy, Raccoon, MiniMax Code, ZCode, Gemini) | Not ported | Android-compatible login, secure credential storage, OAuth redirects, account pools, quotas and tests per provider |
 | EAC | Not ported | Upstream describes it as desktop-host restricted and server-authorized; do not bypass host or server authorization |
 | Third-party aggregate providers | Folia already has a separate generic OpenAI-compatible provider, not plugin-equivalent | Registry, provider-specific auth, discovery, enablement and model lists |
-| Combos and routing | Browser-compatible catalog/order core and non-streaming request helper added; not connected to settings or user requests | Integrate configuration, persistence and all provider dispatch; implement streaming commit behavior and validate end to end |
+| Combos and routing | Browser-compatible catalog/order core, plus experimental Kilo-only non-streaming fallback/rotation in settings, themes and segmentation | Multiple named/nested chains, cross-channel dispatch, remaining strategies in UI, streaming commit behavior and end-to-end validation |
 | Local OpenAI/Anthropic gateway and LAN relay | Not ported | Native service lifecycle, protocol adapters, authentication, loop prevention, foreground/background behavior and security review |
 | Statistics, logs and dashboard | Not ported | Privacy-preserving local storage, token/latency counters, charts and provider error classification |
 | Token optimization and tool handling | Not ported | Tool protocol handling, compression, prompt modes and equivalence tests |

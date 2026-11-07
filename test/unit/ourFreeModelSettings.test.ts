@@ -22,6 +22,15 @@ describe('free-model settings persistence', () => {
         expect(readAiSettings().openaiApiKey).toBe('saved-key');
     });
 
+    it('normalizes and bounds stored backup model lists', () => {
+        const saved = { provider: 'our-free-model', ofmFallbackModels: [' free/a ', 'free/a', 3, '', ...Array.from({ length: 12 }, (_, i) => `free/${i}`)], ofmRoutingStrategy: 'unexpected' };
+        vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(saved) });
+        const settings = readAiSettings();
+        expect(settings.ofmFallbackModels).toHaveLength(10);
+        expect(settings.ofmFallbackModels[0]).toBe('free/a');
+        expect(settings.ofmRoutingStrategy).toBe('fallback');
+    });
+
     it('safely falls back for malformed storage', () => {
         vi.stubGlobal('localStorage', { getItem: () => '{invalid' });
         expect(readAiSettings()).toEqual(DEFAULT_AI_SETTINGS);

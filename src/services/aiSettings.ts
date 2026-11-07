@@ -8,6 +8,8 @@ export type AiProviderId = 'gemini' | 'openai' | 'our-free-model';
 export interface AiSettings {
     provider: AiProviderId;
     ofmModel: string;
+    ofmFallbackModels: string[];
+    ofmRoutingStrategy: 'fallback' | 'round-robin';
     geminiApiKey: string;
     openaiApiUrl: string;
     openaiApiKey: string;
@@ -22,6 +24,8 @@ export const AI_SETTINGS_CHANGED_EVENT = 'folia-ai-settings-changed';
 export const DEFAULT_AI_SETTINGS: AiSettings = {
     provider: 'gemini',
     ofmModel: 'kilo-auto/free',
+    ofmFallbackModels: [],
+    ofmRoutingStrategy: 'fallback',
     geminiApiKey: '',
     openaiApiUrl: '',
     openaiApiKey: '',
@@ -46,6 +50,10 @@ export const readAiSettings = (): AiSettings => {
         return {
             provider: normalizeProvider(parsed.provider),
             ofmModel: asText(parsed.ofmModel, DEFAULT_AI_SETTINGS.ofmModel) || DEFAULT_AI_SETTINGS.ofmModel,
+            ofmFallbackModels: Array.isArray(parsed.ofmFallbackModels)
+                ? [...new Set(parsed.ofmFallbackModels.filter((id): id is string => typeof id === 'string' && Boolean(id.trim())).map(id => id.trim()))].slice(0, 10)
+                : [],
+            ofmRoutingStrategy: parsed.ofmRoutingStrategy === 'round-robin' ? 'round-robin' : 'fallback',
             geminiApiKey: asText(parsed.geminiApiKey),
             openaiApiUrl: asText(parsed.openaiApiUrl),
             openaiApiKey: asText(parsed.openaiApiKey),

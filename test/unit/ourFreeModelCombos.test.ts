@@ -55,7 +55,7 @@ describe('Android-compatible combo routing core', () => {
             'kilo/b': { status: 'available', checkedAt: new Date(now).toISOString(), windows: [{ remainingPercent: 50, kind: 'weekly', resetsAt: new Date(now + 86400000).toISOString() }] },
         };
         for (const strategy of ['smart', 'usage', 'pace', 'fallback']) {
-            const options = { now, quota, usage: { 'kilo/b': 20, 'other/c': 5 } };
+            const options = { peek: false, now, quota, usage: { 'kilo/b': 20, 'other/c': 5 } };
             expect(actual.comboChain({ ...entry, strategy }, models, options)).toEqual(upstream.comboChain({ ...entry, strategy }, models, options));
         }
     });

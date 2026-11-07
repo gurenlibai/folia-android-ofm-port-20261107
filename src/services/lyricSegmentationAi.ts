@@ -2,7 +2,8 @@
 import { buildSegmentationManualPrompt } from '../../shared/lyricSegmentationPrompt.mjs';
 // @ts-ignore -- 共享的纯 ESM 模块，无类型声明。
 import { segmentLyricLines } from '../../shared/lyricSegmentationService.mjs';
-import { buildAiEnv } from './aiSettings';
+import { buildAiEnv, readAiSettings } from './aiSettings';
+import { requestKiloRoute } from './ourFreeModelRoute';
 import { createAiFetch, isAiBridgeFetchAvailable } from './aiNativeFetch';
 
 // src/services/lyricSegmentationAi.ts
@@ -71,7 +72,18 @@ const segmentBatch = async (lines: string[], signal?: AbortSignal): Promise<(str
 
     // 安卓容器：用本机配置的 Key 直连模型，请求经原生桥转发。
     if (isAiBridgeFetchAvailable()) {
-        const boundaries = await segmentLyricLines(lines, buildAiEnv(), createAiFetch());
+        const settings = readAiSettings();
+        if (settings.provider === 'our-free-model' && settings.ofmFallbackModels.length) {
+            const routed = await requestKiloRoute(settings, async (model) => {
+                if (signal?.aborted) throw new DOMException('Segmentation cancelled', 'AbortError');
+                const value = await segmentLyricLines(lines, { ...buildAiEnv(settings), OPENAI_API_MODEL: model }, createAiFetch());
+                if (signal?.aborted) throw new DOMException('Segmentation cancelled', 'AbortError');
+                const boundaries = assertBoundaries(value, lines);
+                return { text: boundaries.some(Boolean) ? 'ok' : '', finishReason: 'stop', boundaries };
+            });
+            return routed.answer.boundaries;
+        }
+        const boundaries = await segmentLyricLines(lines, buildAiEnv(settings), createAiFetch());
         return assertBoundaries(boundaries, lines);
     }
 
