@@ -12,15 +12,14 @@ import {
     startOfmStream,
     type OfmRuntimeStatus,
 } from './ofmRuntime';
+import {
+    parseOfmCatalogPayload,
+    parseOfmSseLine,
+    textFromOfmContent,
+    type OfmModelDescriptor,
+} from './ofmProtocol';
 
-export interface OfmModel {
-    id: string;
-    name: string;
-    contextLength: number | null;
-    efforts: string[];
-    defaultEffort: string;
-    ownedBy: string;
-}
+export type OfmModel = OfmModelDescriptor;
 
 export interface OfmChatMessage {
     role: 'system' | 'user' | 'assistant';
@@ -34,32 +33,6 @@ export interface OfmChatResult {
     textLength: number;
     model: string;
 }
-
-const modelName = (id: string): string => {
-    const tail = id.split('/').pop() || id;
-    return tail.replace(/-free$/i, '').replace(/-/g, ' ');
-};
-
-const parseCatalog = (payload: unknown): OfmModel[] => {
-    if (!payload || typeof payload !== 'object' || !('data' in payload) || !Array.isArray(payload.data)) {
-        throw new Error('Local model catalog is malformed');
-    }
-    return payload.data.flatMap((item: unknown): OfmModel[] => {
-        if (!item || typeof item !== 'object') return [];
-        const model = item as Record<string, unknown>;
-        if (typeof model.id !== 'string' || !model.id.trim()) return [];
-        return [{
-            id: model.id,
-            name: modelName(model.id),
-            contextLength: typeof model.context_window === 'number' ? model.context_window : null,
-            efforts: Array.isArray(model.x_ofm_efforts)
-                ? model.x_ofm_efforts.filter((value): value is string => typeof value === 'string')
-                : [],
-            defaultEffort: typeof model.x_ofm_effort_default === 'string' ? model.x_ofm_effort_default : 'balanced',
-            ownedBy: typeof model.owned_by === 'string' ? model.owned_by : '',
-        }];
-    });
-};
 
 /** A ready service is required; callers should waitForOfmReady() first. */
 const requireStatus = async (): Promise<OfmRuntimeStatus> => {
@@ -78,17 +51,7 @@ export const fetchOfmModelCatalog = async (): Promise<OfmModel[]> => {
         headers: { accept: 'application/json', ...(await authHeaders()) },
     });
     if (!response.ok) throw new Error(`Local model catalog returned HTTP ${response.status}`);
-    return parseCatalog(await response.json());
-};
-
-const textFromContent = (content: unknown): string => {
-    if (typeof content === 'string') return content;
-    if (!Array.isArray(content)) return '';
-    return content
-        .filter((part): part is { type?: string; text?: string } => Boolean(part) && typeof part === 'object')
-        .filter((part) => part.type === 'text')
-        .map((part) => part.text || '')
-        .join('');
+    return parseOfmCatalogPayload(await response.json());
 };
 
 export const requestOfmChat = async (
@@ -119,7 +82,7 @@ export const requestOfmChat = async (
     }
     const data = await response.json();
     const choice = data?.choices?.[0];
-    const text = textFromContent(choice?.message?.content);
+    const text = textFromOfmContent(choice?.message?.content);
     const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : 'unknown';
     return { text, finishReason, status: response.status, textLength: text.length, model };
 };
@@ -160,23 +123,13 @@ export const requestOfmChatStream = async (
                 ...(effort ? { reasoning_effort: effort } : {}),
             }),
             onLine: (line) => {
-                if (!line.startsWith('data:')) return;
-                const payload = line.slice(5).trim();
-                if (!payload || payload === '[DONE]') return;
-                try {
-                    const event = JSON.parse(payload);
-                    const choice = event?.choices?.[0];
-                    const delta = textFromContent(choice?.delta?.content);
-                    if (delta) {
-                        text += delta;
-                        onDelta?.(delta);
-                    }
-                    if (typeof choice?.finish_reason === 'string' && choice.finish_reason) {
-                        finishReason = choice.finish_reason;
-                    }
-                } catch {
-                    // A keep-alive or vendor-specific frame: ignore, never fail the turn.
+                const frame = parseOfmSseLine(line);
+                if (!frame) return;
+                if (frame.delta) {
+                    text += frame.delta;
+                    onDelta?.(frame.delta);
                 }
+                if (frame.finishReason) finishReason = frame.finishReason;
             },
             onEnd: (end) => {
                 terminalStatus = end.status;

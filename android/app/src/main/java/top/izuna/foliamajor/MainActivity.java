@@ -43,6 +43,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(top.izuna.foliamajor.coloros.FoliaColorOsLyricsPlugin.class);
         registerPlugin(FoliaOfmPlugin.class);
         super.onCreate(savedInstanceState);
+        // The Node runtime lives in this process; a foreground service keeps it
+        // reachable while the user is outside the app. Started after the activity
+        // exists so the platform accepts the foreground-service transition.
+        OfmRuntimeService.start(getApplicationContext());
         CrashDiagnostics.recordText(
             getApplicationContext(),
             "activity-lifecycle",
