@@ -176,7 +176,8 @@ const sendOpenAICompatible = async (apiUrl, apiKey, body, fetchImpl) => {
   }
 
   if (!response.ok) {
-    const detail = await readErrorDetail(response);
+    // Keyless Kilo errors can echo lyrics. Do not forward their response bodies to the UI.
+    const detail = apiKey ? await readErrorDetail(response) : '';
     return {
       ok: false,
       status: response.status,
@@ -344,7 +345,8 @@ export const segmentLyricLines = async (lines, env, fetchImpl = fetch) => {
   } catch (error) {
     // The response is the only evidence of why a run was rejected, and it is gone once this
     // throws. Server logs are the one place a deployment can see it.
-    console.error('[segment-lyrics] rejected model response:', String(raw).slice(0, 4000));
+    if (isFreeModel) console.error('[segment-lyrics] rejected Kilo model response (content omitted)');
+    else console.error('[segment-lyrics] rejected model response:', String(raw).slice(0, 4000));
     throw new SegmentationRequestError(error instanceof Error ? error.message : String(error), 502);
   }
 };

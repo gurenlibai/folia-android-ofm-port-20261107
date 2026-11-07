@@ -49,8 +49,8 @@ export async function requestFreeModelChat(
         body: JSON.stringify({ model: model.trim() || KILO_DEFAULT_MODEL, messages, stream: false, max_tokens: maxTokens }),
     });
     if (!response.ok) {
-        const detail = (await response.text().catch(() => '')).slice(0, 300);
-        throw new Error(`Kilo API error (${response.status})${detail ? `: ${detail}` : ''}`);
+        // Upstream errors may echo prompts; do not copy the body into diagnostics or UI.
+        throw new Error(`Kilo API error (${response.status})`);
     }
     const data = await response.json();
     const choice = data?.choices?.[0];
