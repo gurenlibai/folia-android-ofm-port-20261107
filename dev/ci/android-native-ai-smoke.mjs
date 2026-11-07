@@ -3,8 +3,9 @@
 // This checks native transport only; it does not validate the settings UI or the whole plugin.
 
 const targets = await fetch('http://127.0.0.1:9222/json').then((response) => response.json());
-const target = targets.find((item) => item.type === 'webview' && item.webSocketDebuggerUrl);
-if (!target) throw new Error('No debuggable Android WebView found');
+// Android WebView targets are normally reported as type "page", not "webview".
+const target = targets.find((item) => (item.type === 'page' || item.type === 'webview') && item.webSocketDebuggerUrl);
+if (!target) throw new Error(`No debuggable Android WebView found; target types: ${targets.map(item => item.type).join(',')}`);
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
   socket.addEventListener('open', resolve, { once: true });
