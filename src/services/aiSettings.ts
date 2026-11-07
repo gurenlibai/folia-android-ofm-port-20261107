@@ -10,6 +10,7 @@ export interface AiSettings {
     ofmModel: string;
     ofmFallbackModels: string[];
     ofmRoutingStrategy: 'fallback' | 'round-robin';
+    ofmEffort: 'light' | 'balanced' | 'deep';
     geminiApiKey: string;
     openaiApiUrl: string;
     openaiApiKey: string;
@@ -26,6 +27,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
     ofmModel: 'kilo-auto/free',
     ofmFallbackModels: [],
     ofmRoutingStrategy: 'fallback',
+    ofmEffort: 'balanced',
     geminiApiKey: '',
     openaiApiUrl: '',
     openaiApiKey: '',
@@ -54,6 +56,7 @@ export const readAiSettings = (): AiSettings => {
                 ? [...new Set(parsed.ofmFallbackModels.filter((id): id is string => typeof id === 'string' && Boolean(id.trim())).map(id => id.trim()))].slice(0, 10)
                 : [],
             ofmRoutingStrategy: parsed.ofmRoutingStrategy === 'round-robin' ? 'round-robin' : 'fallback',
+            ofmEffort: parsed.ofmEffort === 'light' || parsed.ofmEffort === 'deep' ? parsed.ofmEffort : 'balanced',
             geminiApiKey: asText(parsed.geminiApiKey),
             openaiApiUrl: asText(parsed.openaiApiUrl),
             openaiApiKey: asText(parsed.openaiApiKey),

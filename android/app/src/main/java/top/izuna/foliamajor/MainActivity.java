@@ -41,6 +41,7 @@ public class MainActivity extends BridgeActivity {
         clearWebViewCachesAfterAppUpdate();
         registerPlugin(FoliaNativePlugin.class);
         registerPlugin(top.izuna.foliamajor.coloros.FoliaColorOsLyricsPlugin.class);
+        registerPlugin(FoliaOfmPlugin.class);
         super.onCreate(savedInstanceState);
         CrashDiagnostics.recordText(
             getApplicationContext(),

@@ -18,7 +18,7 @@
     "dev": "vite",
     "dev:probe": "vite --open /dev-probe.html",
     "build": "vite build",
-    "build:capacitor": "cross-env FOLIA_BUILD_TARGET=capacitor VITE_NETEASE_API_BASE=extension VITE_KUGOU_API_BASE=extension VITE_QQ_API_BASE=extension vite build",
+    "build:capacitor": "node scripts/prepare-ofm-node-project.mjs && cross-env FOLIA_BUILD_TARGET=capacitor VITE_NETEASE_API_BASE=extension VITE_KUGOU_API_BASE=extension VITE_QQ_API_BASE=extension vite build",
     "cap:sync:android": "npm run build:capacitor && cap sync android",
     "cap:open:android": "cap open android",
     "cap:run:android": "npm run build:capacitor && cap run android",
@@ -43,7 +43,8 @@
     "manual:bravais-perf": "node test/manual/bravais-perf-probe.mjs",
     "stage:client": "vite --open /stage-client.html",
     "contributors:add": "npx all-contributors-cli add",
-    "contributors:generate": "npx all-contributors-cli generate"
+    "contributors:generate": "npx all-contributors-cli generate",
+    "ofm:prepare": "node scripts/prepare-ofm-node-project.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.2",
@@ -59,7 +60,8 @@
     "fflate": "^0.8.3",
     "file-type": "^21.3.4",
     "music-metadata": "^11.16.1",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "@capawesome/capacitor-nodejs": "file:dev/vendor/capawesome-nodejs-pr1203-97f580b.tgz"
   },
   "devDependencies": {
     "@applemusic-like-lyrics/ttml": "^1.0.1",

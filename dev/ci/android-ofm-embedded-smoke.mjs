@@ -1,0 +1,109 @@
+// dev/ci/android-ofm-embedded-smoke.mjs
+// Verify the embedded Our Free Model service inside a debug WebView on an emulator:
+// status file, health, authenticated catalog, a real completion, and native SSE.
+
+const targets = await fetch('http://127.0.0.1:9222/json').then((response) => response.json());
+const target = targets.find((item) => (item.type === 'page' || item.type === 'webview') && item.webSocketDebuggerUrl);
+if (!target) throw new Error(`No debuggable Android WebView found; target types: ${targets.map(item => item.type).join(',')}`);
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  socket.addEventListener('open', resolve, { once: true });
+  socket.addEventListener('error', reject, { once: true });
+});
+
+const expression = `(async () => {
+  const ofm = window.Capacitor?.Plugins?.FoliaOfm;
+  if (!ofm) throw new Error('FoliaOfm bridge unavailable');
+  const native = window.Capacitor?.Plugins?.FoliaNative;
+  if (!native?.httpRequest) throw new Error('FoliaNative bridge unavailable');
+
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let status = null;
+  const deadline = Date.now() + 180000;
+  while (Date.now() < deadline) {
+    status = await ofm.status();
+    if (status.running && status.hasKey && status.port > 0) break;
+    await wait(1500);
+  }
+  if (!status?.running) throw new Error('embedded service did not start in 180s');
+
+  const probe = await ofm.probe();
+  if (probe.healthStatus !== 200) throw new Error('health HTTP ' + probe.healthStatus);
+  if (probe.modelCount <= 0) throw new Error('catalog has no models');
+
+  const { key } = await ofm.key();
+  if (!key) throw new Error('local API key missing');
+  const decode = value => new TextDecoder().decode(Uint8Array.from(atob(value || ''), c => c.charCodeAt(0)));
+  const call = (url, method, bodyText, extraHeaders = {}) => native.httpRequest({
+    url, method, bodyText, bodyBase64: '', redirect: 'follow', timeoutMs: 180000,
+    headers: { accept: 'application/json', ...(bodyText ? { 'content-type': 'application/json' } : {}), ...extraHeaders }
+  });
+
+  const catalog = await call(status.url + '/v1/models', 'GET', '', { authorization: 'Bearer ' + key });
+  if (catalog.status !== 200) throw new Error('catalog HTTP ' + catalog.status);
+  const models = JSON.parse(decode(catalog.bodyBase64)).data || [];
+  const pick = models.find(m => String(m.id).includes('kilo')) || models.find(m => String(m.id).startsWith('combo:')) || models[0];
+  if (!pick) throw new Error('no usable model in catalog');
+
+  const body = JSON.stringify({ model: pick.id, stream: false, max_tokens: 2048,
+    messages: [{ role: 'user', content: 'Reply with only the word OK.' }] });
+  const chat = await call(status.url + '/v1/chat/completions', 'POST', body, { authorization: 'Bearer ' + key });
+  if (chat.status !== 200) throw new Error('chat HTTP ' + chat.status);
+  const result = JSON.parse(decode(chat.bodyBase64));
+  const choice = result.choices?.[0];
+  const content = typeof choice?.message?.content === 'string' ? choice.message.content : '';
+  if (!content.trim()) throw new Error('model returned no content; finish=' + String(choice?.finish_reason));
+
+  // Native SSE: collect lines until the terminal event.
+  const stream = await new Promise((resolve, reject) => {
+    const lines = [];
+    let ended = false;
+    const timer = setTimeout(() => reject(new Error('stream timed out')), 180000);
+    let chunkHandle = null, endHandle = null;
+    const finish = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      resolve({ count: lines.length, text: lines.join('') });
+    };
+    ofm.addListener('ofmStreamChunk', event => {
+      if (event.requestId !== 'smoke-stream') return;
+      lines.push(event.line);
+      if (event.line.includes('[DONE]')) finish();
+    }).then(h => { chunkHandle = h; });
+    ofm.addListener('ofmStreamEnd', event => {
+      if (event.requestId !== 'smoke-stream') return;
+      finish();
+    }).then(h => { endHandle = h; });
+    ofm.httpStream({
+      url: status.url + '/v1/chat/completions', method: 'POST', requestId: 'smoke-stream',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream', authorization: 'Bearer ' + key },
+      bodyText: JSON.stringify({ model: pick.id, stream: true, max_tokens: 2048,
+        messages: [{ role: 'user', content: 'Say OK.' }] })
+    }).catch(error => { clearTimeout(timer); reject(error); });
+  });
+
+  return {
+    version: status.version, port: status.port, healthStatus: probe.healthStatus,
+    modelCount: probe.modelCount, model: pick.id, chatStatus: chat.status,
+    finishReason: choice?.finish_reason, responseNonempty: true,
+    streamLines: stream.count, streamHadData: stream.text.includes('data:')
+  };
+})()`;
+
+const response = await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('Timed out waiting for embedded OFM smoke test')), 300000);
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(String(event.data));
+    if (message.id !== 1) return;
+    clearTimeout(timer);
+    resolve(message);
+  });
+  socket.addEventListener('error', reject, { once: true });
+  socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+});
+socket.close();
+if (response.error || response.result?.exceptionDetails) {
+  throw new Error(JSON.stringify(response.error || response.result.exceptionDetails));
+}
+console.log('Android embedded OFM smoke:', JSON.stringify(response.result?.result?.value));

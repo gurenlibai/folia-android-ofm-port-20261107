@@ -14,3 +14,4 @@ pid=$(adb shell pidof top.izuna.foliamajor | tr -d '\r')
 test -n "$pid"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_${pid}"
 node dev/ci/android-native-ai-smoke.mjs
+node dev/ci/android-ofm-embedded-smoke.mjs

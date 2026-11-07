@@ -10,7 +10,7 @@
   "server": {
     "androidScheme": "https",
     "hostname": "localhost",
-    "cleartext": false
+    "cleartext": true
   },
   "plugins": {
     "SplashScreen": {
@@ -23,6 +23,10 @@
       "overlaysWebView": true,
       "style": "LIGHT",
       "backgroundColor": "#09090b"
+    },
+    "Nodejs": {
+      "startMode": "auto",
+      "nodeDir": "nodejs"
     }
   }
 }

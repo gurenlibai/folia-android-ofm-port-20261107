@@ -2,6 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { fetchFreeModels, type FreeModel } from '../../../services/ourFreeModelClient';
 import { isAiBridgeFetchAvailable } from '../../../services/aiNativeFetch';
 import FreeModelRoutingSettings from './FreeModelRoutingSettings';
+import { fetchOfmModelCatalog } from '../../../services/ofmGateway';
+import {
+    isOfmRuntimeSupported,
+    openOfmConsole,
+    primeOfmRuntime,
+    readOfmStatus,
+    type OfmRuntimeStatus,
+} from '../../../services/ofmRuntime';
 import { Check, Loader2, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -30,11 +38,39 @@ const AiProviderSettings: React.FC<AiProviderSettingsProps> = ({ settingsCardCla
     const [settings, setSettings] = useState(() => readAiSettings());
     const [models, setModels] = useState<FreeModel[]>([]);
     const [modelError, setModelError] = useState(false);
+    const [ofmStatus, setOfmStatus] = useState<OfmRuntimeStatus | null>(null);
+    const [ofmState, setOfmState] = useState<'unsupported' | 'starting' | 'running' | 'failed'>('unsupported');
     useEffect(() => {
         if (settings.provider !== 'our-free-model') return;
         let active = true;
         setModelError(false);
-        fetchFreeModels().then(value => { if (active) setModels(value); }).catch(() => { if (active) setModelError(true); });
+        const loadKilo = () => {
+            fetchFreeModels().then(value => { if (active) setModels(value); }).catch(() => { if (active) setModelError(true); });
+        };
+        if (!isOfmRuntimeSupported()) { loadKilo(); return () => { active = false; }; }
+        setOfmState('starting');
+        // Local service first: it owns the full catalog (anonymous, Kilo, channels, combos).
+        primeOfmRuntime()
+            .then(async () => {
+                const status = await readOfmStatus();
+                if (!active) return;
+                if (!status?.running) { setOfmState('failed'); loadKilo(); return; }
+                setOfmStatus(status);
+                setOfmState('running');
+                try {
+                    const local = await fetchOfmModelCatalog();
+                    if (!active) return;
+                    setModels(local.map(model => ({
+                        id: model.id,
+                        name: model.name,
+                        contextLength: model.contextLength,
+                        mayTrainOnYourPrompts: null,
+                    })));
+                } catch {
+                    if (active) { setModelError(true); loadKilo(); }
+                }
+            })
+            .catch(() => { if (active) { setOfmState('failed'); loadKilo(); } });
         return () => { active = false; };
     }, [settings.provider]);
     const testSequence = useRef(0);
@@ -128,6 +164,47 @@ const AiProviderSettings: React.FC<AiProviderSettingsProps> = ({ settingsCardCla
                             </select>
                         </label>
                         {modelError && <p className="text-xs" role="alert">{t('options.freeModelCatalogFailed')}</p>}
+                        {ofmState !== 'unsupported' && (
+                            <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                                    <span className="opacity-70">{t('options.ofmService')}</span>
+                                    <span className="opacity-40">·</span>
+                                    <span>
+                                        {ofmState === 'starting' && t('options.ofmServiceStarting')}
+                                        {ofmState === 'running' && ofmStatus && t('options.ofmServiceRunning', { version: ofmStatus.version, port: ofmStatus.port, count: models.length })}
+                                        {ofmState === 'failed' && t('options.ofmServiceFailed')}
+                                    </span>
+                                    {ofmState === 'running' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => { void openOfmConsole().catch(() => setOfmState('failed')); }}
+                                            className={ghostButtonClass}
+                                            style={{ color: 'var(--text-primary)' }}
+                                        >
+                                            {t('options.ofmOpenConsole')}
+                                        </button>
+                                    )}
+                                </div>
+                                {ofmState === 'running' && (
+                                    <p className="text-[10px] opacity-45">{t('options.ofmConsoleHint')}</p>
+                                )}
+                            </div>
+                        )}
+                        {settings.provider === 'our-free-model' && (
+                            <label className="block space-y-1">
+                                <span className="text-xs opacity-60">{t('options.ofmEffort')}</span>
+                                <select
+                                    className={fieldClass}
+                                    style={{ color: 'var(--text-primary)' }}
+                                    value={settings.ofmEffort}
+                                    onChange={event => update({ ofmEffort: event.target.value as 'light' | 'balanced' | 'deep' })}
+                                >
+                                    <option value="light">{t('options.ofmEffortLight')}</option>
+                                    <option value="balanced">{t('options.ofmEffortBalanced')}</option>
+                                    <option value="deep">{t('options.ofmEffortDeep')}</option>
+                                </select>
+                            </label>
+                        )}
                         <p className="text-xs opacity-70">{t('options.freeModelPrivacy')}</p>
                         <FreeModelRoutingSettings settings={settings} models={models} fieldClass={fieldClass} update={update} />
                     </div>

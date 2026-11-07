@@ -8,8 +8,7 @@ import { applyStoredAnimationIntensityToDualTheme } from './themePreferences';
 import { parseAiThemeJsonInput } from '../utils/aiThemePrompts';
 import { createAiFetch } from './aiNativeFetch';
 import { readAiSettings } from './aiSettings';
-import { requestFreeModelChat } from './ourFreeModelClient';
-import { requestKiloRoute } from './ourFreeModelRoute';
+import { requestOurFreeModel, testOurFreeModelConnection } from './ofmProvider';
 import {
     recordAiThemeAttempt,
     type AiThemeStage,
@@ -268,7 +267,7 @@ export const generateThemeWithConfiguredAi = async (
     try {
         const raw = await requestThemeJsonWithTruncationRetry(() => (
             provider === 'our-free-model'
-                ? requestKiloRoute(settings, id => requestFreeModelChat(id, [{ role: 'system', content: THEME_GENERATION_PROMPT_PREFIX }, { role: 'user', content: sourcePrompt }])).then(result => { model = result.model; return result.answer; })
+                ? requestOurFreeModel(settings, [{ role: 'system', content: THEME_GENERATION_PROMPT_PREFIX }, { role: 'user', content: sourcePrompt }], 8192, settings.ofmEffort).then(result => { model = result.model; return result.answer; })
                 : provider === 'openai'
                 ? requestOpenAiThemeJson(THEME_GENERATION_PROMPT_PREFIX, sourcePrompt)
                 : requestGeminiThemeJson(THEME_GENERATION_PROMPT_PREFIX, sourcePrompt)
@@ -339,7 +338,11 @@ export const testConfiguredAiConnection = async (): Promise<AiConnectionTestResu
     try {
         if (settings.provider === 'our-free-model') {
             let testedModel = settings.ofmModel;
-            const result = await requestThemeJsonWithTruncationRetry(() => requestKiloRoute(settings, id => requestFreeModelChat(id, [{ role: 'user', content: 'Reply with hello.' }], 2048)).then(routed => { testedModel = routed.model; return routed.answer; }));
+            const result = await requestThemeJsonWithTruncationRetry(async () => {
+                const routed = await testOurFreeModelConnection(settings);
+                testedModel = routed.model;
+                return routed.answer;
+            });
             if (!result.text.trim()) throw new Error(`Model returned an empty response (finish=${result.finishReason})`);
             return { ok: true, durationMs: Date.now() - startedAt, status: result.status, model: testedModel, reply: result.text.trim().slice(0, 200) };
         }
