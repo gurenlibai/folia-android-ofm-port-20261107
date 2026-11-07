@@ -85,17 +85,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: |
-            adb install -r app-debug.apk
-            adb shell am start -W -n top.izuna.foliamajor/.MainActivity
-            sleep 20
-            pid=$(adb shell pidof top.izuna.foliamajor | tr -d '\r')
-            test -n "$pid"
-            adb forward tcp:9222 "localabstract:webview_devtools_remote_${pid}"
-            node dev/ci/android-native-ai-smoke.mjs
-            adb shell screencap -p /sdcard/folia-smoke.png
-            adb pull /sdcard/folia-smoke.png folia-smoke.png
-            adb logcat -d -t 5000 > folia-logcat.txt
+          script: bash dev/ci/android-emulator-smoke.sh
       - name: Save emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
