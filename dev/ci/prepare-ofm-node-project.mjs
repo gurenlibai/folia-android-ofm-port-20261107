@@ -2,9 +2,15 @@
  * Assemble the embedded Our Free Model service into `public/nodejs/ofm`.
  *
  * The upstream repository is the single source of truth: we copy its runtime
- * sources verbatim (MIT), never re-implement them here. Windows-only engine
- * binaries and development-only frontend sources are excluded because they are
- * unusable inside a Capacitor Android WebView.
+ * trees verbatim (MIT), never re-implement them here. Copying whole trees
+ * instead of a hand-picked file list is deliberate: the standalone modules
+ * import each other transitively (management -> login-terminal -> workbench ->
+ * client-terminal), and a missing leaf makes the Node runtime die at import
+ * time, which on Android looks like "service did not start".
+ *
+ * `dev/ci/verify-ofm-node-project.mjs` loads the assembled entry through the
+ * real Node module loader so this class of regression fails the build instead
+ * of waiting for an emulator timeout.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,40 +25,58 @@ if (!fs.existsSync(path.join(upstream, 'packages', 'standalone', 'service.mjs'))
     process.exit(1);
 }
 
-const copy = (relative) => {
-    const source = path.join(upstream, relative);
-    if (!fs.existsSync(source)) throw new Error(`[ofm] missing upstream file: ${relative}`);
-    fs.cpSync(source, path.join(target, relative), { recursive: true, dereference: true });
-};
+// Build-only inputs: UI toolchain, lockfiles, editor config and the desktop CLI
+// are not part of the runtime graph. Everything else is copied, including the
+// desktop-host helpers that are statically imported even on Android.
+const EXCLUDED_NAMES = new Set([
+    'node_modules', 'dist', '.vite', 'package-lock.json', 'tsconfig.json',
+    'vite.config.mjs', 'components.json', 'cli.mjs', 'README.md',
+    // React sources for the management UI; only the built `web/` tree is used.
+    'frontend',
+]);
+
+function copyTree(sourceRelative, targetRelative) {
+    const source = path.join(upstream, sourceRelative);
+    const destination = path.join(target, targetRelative);
+    if (!fs.existsSync(source)) throw new Error(`[ofm] missing upstream path: ${sourceRelative}`);
+    const stat = fs.statSync(source);
+    if (stat.isFile()) {
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.copyFileSync(source, destination);
+        return;
+    }
+    const walk = (from, to) => {
+        fs.mkdirSync(to, { recursive: true });
+        for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+            if (EXCLUDED_NAMES.has(entry.name)) continue;
+            const nextFrom = path.join(from, entry.name);
+            const nextTo = path.join(to, entry.name);
+            if (entry.isDirectory()) walk(nextFrom, nextTo);
+            else if (entry.isFile()) fs.copyFileSync(nextFrom, nextTo);
+            else if (entry.isSymbolicLink()) fs.cpSync(nextFrom, nextTo, { dereference: true });
+        }
+    };
+    walk(source, destination);
+}
 
 fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
 
-// Runtime halves: the plugin's src/ and the standalone entry points.
-copy('src');
-copy('packages/standalone/service.mjs');
-copy('packages/standalone/management.mjs');
-copy('packages/standalone/eac.mjs');
-copy('packages/standalone/library.mjs');
-copy('packages/standalone/providers.mjs');
-copy('packages/standalone/routing.mjs');
-copy('packages/standalone/desktop-update.mjs');
-copy('packages/standalone/open-external.mjs');
-copy('packages/standalone/channels');
-copy('packages/standalone/web');
-copy('packages/standalone/package.json');
-copy('locale');
-copy('icon.svg');
-copy('LICENSE');
-copy('vendor/channel-pack/pack.js');
-copy('vendor/channel-pack/qoder-auth-wasm.wasm');
-copy('vendor/channel-pack/package.json');
-copy('vendor/channel-pack/LICENSE');
-copy('vendor/channel-pack/NOTICE.md');
-copy('vendor/channel-pack/locale');
-copy('vendor/magpie/engine.json');
-copy('vendor/magpie/LICENSE');
-copy('vendor/magpie/NOTICE.md');
+// Runtime halves: the plugin's src/ and the complete standalone tree.
+copyTree('src', 'src');
+copyTree('packages/standalone', 'packages/standalone');
+copyTree('locale', 'locale');
+copyTree('vendor/channel-pack', 'vendor/channel-pack');
+copyTree('vendor/magpie', 'vendor/magpie');
+copyTree('icon.svg', 'icon.svg');
+copyTree('LICENSE', 'LICENSE');
+
+// Windows-only engine binaries are unusable inside a Capacitor WebView and are
+// not part of the module graph; drop them explicitly if the upstream tree has them.
+const engineDir = path.join(target, 'vendor', 'magpie', 'bin');
+fs.rmSync(engineDir, { recursive: true, force: true });
+const engineParts = path.join(target, 'src', 'engine-parts');
+fs.rmSync(engineParts, { recursive: true, force: true });
 
 // The upstream package reads its own manifest for the reported version.
 const rootPackage = JSON.parse(fs.readFileSync(path.join(upstream, 'package.json'), 'utf8'));

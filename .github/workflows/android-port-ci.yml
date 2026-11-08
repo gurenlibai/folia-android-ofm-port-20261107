@@ -21,6 +21,8 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
+      - name: Assemble and verify embedded Node project
+        run: npm run ofm:prepare && node dev/ci/verify-ofm-node-project.mjs
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests

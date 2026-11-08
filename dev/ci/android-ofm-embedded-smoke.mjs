@@ -18,14 +18,18 @@ const expression = `(async () => {
   if (!native?.httpRequest) throw new Error('FoliaNative bridge unavailable');
 
   const wait = ms => new Promise(r => setTimeout(r, ms));
+  const tail = async () => { try { return (await ofm.logTail({ lines: 80 })).text || ''; } catch { return ''; } };
   let status = null;
-  const deadline = Date.now() + 180000;
+  const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
     status = await ofm.status();
+    if (status.failed) throw new Error('embedded service failed: ' + status.error + '\n--- ofm.log ---\n' + await tail());
     if (status.running && status.hasKey && status.port > 0) break;
     await wait(1500);
   }
-  if (!status?.running) throw new Error('embedded service did not start in 180s');
+  if (!status?.running) {
+    throw new Error('embedded service did not start in 120s\n--- ofm.log ---\n' + await tail());
+  }
 
   const probe = await ofm.probe();
   if (probe.healthStatus !== 200) throw new Error('health HTTP ' + probe.healthStatus);

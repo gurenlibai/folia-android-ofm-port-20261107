@@ -83,7 +83,10 @@ public class FoliaOfmPlugin extends Plugin {
         JSObject result = new JSObject();
         JSONObject status = readJson(new File(dataDir(), STATUS_FILE));
         JSONObject settings = readJson(new File(dataDir(), SETTINGS_FILE));
-        result.put("running", status != null);
+        boolean failed = status != null && status.optBoolean("failed", false);
+        result.put("running", status != null && !failed);
+        result.put("failed", failed);
+        result.put("error", status == null ? "" : status.optString("error", ""));
         result.put("port", status == null ? 0 : status.optInt("port", 0));
         result.put("version", status == null ? "" : status.optString("version", ""));
         result.put("product", status == null ? "" : status.optString("product", ""));

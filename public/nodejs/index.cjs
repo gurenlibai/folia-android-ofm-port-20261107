@@ -3,7 +3,8 @@
  *
  * Runs inside the Node.js-for-Mobile runtime bundled by @capawesome/capacitor-nodejs.
  * It starts the upstream standalone service unchanged, pins it to loopback, and
- * reports readiness to the Capacitor half through the plugin's `bridge` module.
+ * reports readiness (or a precise failure) to the Capacitor half through files
+ * in the app-private data directory.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -53,6 +54,13 @@ async function main() {
     process.stdout.write = (chunk, ...rest) => { append(String(chunk).trimEnd()); return rawWrite(chunk, ...rest); };
     process.stderr.write = (chunk, ...rest) => { append(String(chunk).trimEnd()); return rawError(chunk, ...rest); };
 
+    // Android ships no Bun executable. The upstream anonymous OpenCode lane has
+    // a native-Node transport, so select it explicitly instead of failing the
+    // first catalog refresh with "requires a local Bun executable".
+    if (!process.env.OUR_FREE_MODEL_FREE_TRANSPORT) {
+        process.env.OUR_FREE_MODEL_FREE_TRANSPORT = 'node';
+    }
+
     const port = readPort();
     const logger = {
         info: message => process.stdout.write(`[ofm] ${message}\n`),
@@ -62,17 +70,29 @@ async function main() {
 
     const { startStandalone } = await import('./ofm/packages/standalone/service.mjs');
     const service = await startStandalone({ dataDir, host: '127.0.0.1', port, refresh: true, logger });
+    // The listener is up: publish status immediately. `startStandalone` returns
+    // `port`/`url`/`managementUrl` on the service object; there is no `listener`
+    // property. Reading the wrong field used to throw here and leave the app
+    // waiting forever for a status file that was never written.
     const status = {
         product: service.product,
         version: service.version,
-        port: service.listener.port,
+        port: service.port,
         url: service.url,
         managementUrl: service.managementUrl,
         startedAt: new Date().toISOString(),
+        failed: false,
+        error: '',
     };
     writeStatus(dataDir, status);
     process.stdout.write(`OFM_READY ${JSON.stringify({ port: status.port, version: status.version })}\n`);
     post('ofm-ready', status);
+
+    // Catalog refresh / channel readiness can outlive the listener. Keep it in
+    // the background so a slow upstream never delays local readiness.
+    void Promise.resolve(service.ready).catch(error => {
+        logger.warn(`background catalog refresh failed: ${error && error.message ? error.message : String(error)}`);
+    });
 
     let stopping = false;
     const shutdown = async () => {
@@ -100,6 +120,14 @@ app.on('pause', lock => {
 main().catch(error => {
     const message = error && error.message ? error.message : String(error);
     process.stderr.write(`OFM_FAILED ${message}\n`);
+    try {
+        // A failure status file lets the native half fail fast with the real
+        // error instead of polling for 180 seconds against a dead runtime.
+        writeStatus(path.join(app.datadir(), 'ofm'), {
+            product: '', version: '', port: 0, url: '', managementUrl: '',
+            startedAt: new Date().toISOString(), failed: true, error: message,
+        });
+    } catch {}
     post('ofm-failed', { message });
     process.exitCode = 1;
 });

@@ -18,6 +18,9 @@ export interface OfmRuntimeStatus {
     url: string;
     hasKey: boolean;
     dataDir: string;
+    /** Set when the Node runtime wrote an explicit failure status. */
+    failed?: boolean;
+    error?: string;
 }
 
 export interface OfmProbeResult {
@@ -95,6 +98,9 @@ export const waitForOfmReady = async (timeoutMs = 120_000): Promise<OfmRuntimeSt
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline) {
             const status = await readOfmStatus();
+            if (status?.failed === true) {
+                throw new Error(`Local free-model service failed: ${status.error || 'unknown error'}`);
+            }
             if (status?.running === true && status.hasKey === true && status.port > 0) {
                 return status;
             }
