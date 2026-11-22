@@ -28,6 +28,7 @@
     "noEmit": true
   },
   "exclude": [
+    "public/nodejs",
     "node_modules",
     "dist",
     "release",

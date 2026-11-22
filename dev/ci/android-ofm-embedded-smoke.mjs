@@ -23,12 +23,12 @@ const expression = `(async () => {
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
     status = await ofm.status();
-    if (status.failed) throw new Error('embedded service failed: ' + status.error + '\n--- ofm.log ---\n' + await tail());
+    if (status.failed) throw new Error('embedded service failed: ' + status.error + '\\n--- ofm.log ---\\n' + await tail());
     if (status.running && status.hasKey && status.port > 0) break;
     await wait(1500);
   }
   if (!status?.running) {
-    throw new Error('embedded service did not start in 120s\n--- ofm.log ---\n' + await tail());
+    throw new Error('embedded service did not start in 120s\\n--- ofm.log ---\\n' + await tail());
   }
 
   const probe = await ofm.probe();
