@@ -2,10 +2,26 @@
 // Verify a debug WebView can reach the public Kilo gateway through FoliaNative on an emulator.
 // This checks native transport only; it does not validate the settings UI or the whole plugin.
 
-const targets = await fetch('http://127.0.0.1:9222/json').then((response) => response.json());
+// The emulator's WebView devtools endpoint can drop the first connection
+// right after `adb forward` on a cold boot (observed: UND_ERR_SOCKET on
+// run 46233545379) — retry until a debuggable target is actually listed.
+let targets = [];
+let lastFailure = '';
+for (let attempt = 0; attempt < 15; attempt += 1) {
+  try {
+    targets = await fetch('http://127.0.0.1:9222/json').then((response) => response.json());
+    if (targets.some((item) => (item.type === 'page' || item.type === 'webview') && item.webSocketDebuggerUrl)) break;
+    lastFailure = `target types: ${targets.map(item => item.type).join(',')}`;
+  } catch (error) {
+    lastFailure = String(error);
+    targets = [];
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+}
+if (!targets.length) throw new Error(`No CDP targets on 9222 after retries; last failure: ${lastFailure}`);
 // Android WebView targets are normally reported as type "page", not "webview".
 const target = targets.find((item) => (item.type === 'page' || item.type === 'webview') && item.webSocketDebuggerUrl);
-if (!target) throw new Error(`No debuggable Android WebView found; target types: ${targets.map(item => item.type).join(',')}`);
+if (!target) throw new Error(`No debuggable Android WebView found; ${lastFailure}`);
 const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
   socket.addEventListener('open', resolve, { once: true });
