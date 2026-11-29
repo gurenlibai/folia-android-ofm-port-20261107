@@ -159,6 +159,15 @@ const expression = `(async () => {
   if (!messageText.trim()) throw new Error('anthropic adapter returned no text content');
   if (!message.stop_reason) throw new Error('anthropic adapter response missing stop_reason');
 
+  // Capability flags gate the shipped rows: the installed APK must mount the
+  // account-channel pack and the server-authorized EAC surface (never a
+  // bypass — the gate itself is what we assert).
+  const health = await call(status.url + '/health', 'GET', '');
+  if (health.status !== 200) throw new Error('health during gateway checks HTTP ' + health.status);
+  const caps = JSON.parse(decode(health.bodyBase64)).capabilities || {};
+  if (caps.accountChannels !== true) throw new Error('capabilities.accountChannels must be true, got ' + JSON.stringify(caps));
+  if (caps.eac !== true) throw new Error('capabilities.eac must be true, got ' + JSON.stringify(caps));
+
   // Cancellation: start a long native stream, cancel on the first chunk and
   // require the terminal event to report cancelled, then re-probe health so a
   // cancel that took the service down cannot pass.
@@ -196,6 +205,7 @@ const expression = `(async () => {
     finishReason: choice?.finish_reason, responseNonempty: true,
     streamLines: stream.count, streamHadData: stream.text.includes('data:'),
     opencodeOutcome, routingOutcome, anthropicOutcome: 'ok', authFence: '401/401',
+    capabilitiesVerified: 'accountChannels+eac',
     cancelVerified: cancel.cancelled
   };
 })()`;
