@@ -111,6 +111,33 @@ const expression = `(async () => {
     throw new Error('OpenCode lane HTTP ' + oc.status + ': ' + decode(oc.bodyBase64).slice(0, 300));
   }
 
+  // Routing chain: the default combo must resolve and dispatch. A live 200
+  // proves the chain produced an answer; the chain's own aggregated failure
+  // ("exhausted every candidate" after dispatch classified each one) is the
+  // other accepted shape — it proves dispatch ran and only upstream quota or
+  // availability decided the turn. A 404 (unknown chain), a crash or a
+  // mis-shaped body fails the smoke.
+  const chainModel = models.find(m => m.id === 'combo:recommended-free');
+  if (!chainModel) throw new Error('catalog lost the default routing chain combo:recommended-free');
+  const chainBody = JSON.stringify({ model: chainModel.id, stream: false, max_tokens: 256,
+    messages: [{ role: 'user', content: 'Reply with only the word OK.' }] });
+  const chain = await call(status.url + '/v1/chat/completions', 'POST', chainBody, { authorization: 'Bearer ' + key });
+  let routingOutcome = '';
+  if (chain.status === 200) {
+    const chainResult = JSON.parse(decode(chain.bodyBase64));
+    const chainContent = typeof chainResult.choices?.[0]?.message?.content === 'string' ? chainResult.choices[0].message.content : '';
+    if (!chainContent.trim()) throw new Error('routing chain returned 200 with no content');
+    routingOutcome = 'ok';
+  } else if (chain.status === 502) {
+    const chainMessage = String((JSON.parse(decode(chain.bodyBase64)).error || {}).message || '');
+    if (!chainMessage.includes('exhausted every candidate')) {
+      throw new Error('routing chain HTTP 502 without chain-exhaustion detail: ' + chainMessage.slice(0, 300));
+    }
+    routingOutcome = 'chain-exhausted';
+  } else {
+    throw new Error('routing chain HTTP ' + chain.status + ': ' + decode(chain.bodyBase64).slice(0, 300));
+  }
+
   // Cancellation: start a long native stream, cancel on the first chunk and
   // require the terminal event to report cancelled, then re-probe health so a
   // cancel that took the service down cannot pass.
@@ -147,7 +174,7 @@ const expression = `(async () => {
     modelCount: probe.modelCount, model: pick.id, chatStatus: chat.status,
     finishReason: choice?.finish_reason, responseNonempty: true,
     streamLines: stream.count, streamHadData: stream.text.includes('data:'),
-    opencodeOutcome, cancelVerified: cancel.cancelled
+    opencodeOutcome, routingOutcome, cancelVerified: cancel.cancelled
   };
 })()`;
 
