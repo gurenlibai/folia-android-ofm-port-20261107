@@ -166,6 +166,20 @@ ok('crash recovery: service back after force-stop + relaunch');
 // Give the WebView a moment to finish launching before CDP attaches.
 await sleep(5000);
 
+// The restart minted a fresh one-time console link (new bootstrap token, new
+// in-memory sessions). Redeem it through the bridge before reading management
+// — the same path the app's primeOfmRuntime() takes on a cold start.
+const relogin = await evaluate(`(async () => {
+  const ofm = window.Capacitor?.Plugins?.FoliaOfm;
+  if (!ofm) throw new Error('FoliaOfm bridge unavailable after restart');
+  const status = await ofm.status();
+  if (!status?.running || !status.consoleUrl) throw new Error('no consoleUrl after restart: ' + JSON.stringify(status));
+  const result = await ofm.prepareConsole({ managementUrl: status.consoleUrl, baseUrl: status.url });
+  return { ok: result.ok === true, status: result.status };
+})()`);
+if (!relogin?.ok) fail(`post-restart console redeem failed: ${JSON.stringify(relogin)}`);
+ok('post-restart console session redeemed');
+
 // 6) The write and the key survived the restart.
 const postSummary = await management('/api/management/summary');
 const postProbe = Number((postSummary.body?.settings || {}).probeIntervalMinutes ?? -1);

@@ -161,8 +161,13 @@ export const ensureOfmConsoleSession = async (status: OfmRuntimeStatus): Promise
             managementUrl: status.consoleUrl,
             baseUrl: status.url,
         });
-        consoleRedeemedFor = status.consoleUrl;
-        return result.ok === true;
+        // Only remember a successful redeem: a transient failure must stay
+        // retryable, or the one console link would be burned by a bad attempt.
+        if (result.ok === true) {
+            consoleRedeemedFor = status.consoleUrl;
+            return true;
+        }
+        return false;
     } catch {
         return false;
     }

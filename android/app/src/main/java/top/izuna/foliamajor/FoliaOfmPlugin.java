@@ -152,7 +152,34 @@ public class FoliaOfmPlugin extends Plugin {
             call.reject("Missing managementUrl");
             return;
         }
-        Request request = new Request.Builder().url(managementUrl).get().build();
+        // The console link carries its one-time login token in the URL
+        // fragment (#login=...). Fragments are client-side only: OkHttp would
+        // strip it, so a plain GET could never redeem the link (this left the
+        // management surface answering 401 "请先登录管理页面" forever). Exchange
+        // the token for the HttpOnly session cookie exactly like the console
+        // page does — POST /api/management/session {bootstrapToken} — and
+        // store the Set-Cookie in the native CookieManager.
+        int hash = managementUrl.indexOf('#');
+        String fragment = hash >= 0 ? managementUrl.substring(hash + 1) : "";
+        String token = fragment.startsWith("login=") ? fragment.substring("login=".length()) : "";
+        String cleanUrl = hash >= 0 ? managementUrl.substring(0, hash) : managementUrl;
+        if (token.isEmpty()) {
+            call.reject("Console link has no #login fragment");
+            return;
+        }
+        String sessionUrl = (cleanUrl.endsWith("/") ? cleanUrl.substring(0, cleanUrl.length() - 1) : cleanUrl)
+                + "/api/management/session";
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("bootstrapToken", token);
+        } catch (Exception error) {
+            call.reject("Console token could not be encoded: " + error.getMessage());
+            return;
+        }
+        Request request = new Request.Builder()
+                .url(sessionUrl)
+                .post(RequestBody.create(MediaType.parse("application/json"), payload.toString()))
+                .build();
         client.newCall(request).enqueue(new okhttp3.Callback() {
             @Override
             public void onFailure(Call call1, IOException error) {
@@ -162,7 +189,7 @@ public class FoliaOfmPlugin extends Plugin {
             @Override
             public void onResponse(Call call1, Response response) {
                 try (Response ignored = response) {
-                    storeCookies(managementUrl, response.headers());
+                    storeCookies(sessionUrl, response.headers());
                     if (baseUrl != null && !baseUrl.isEmpty()) {
                         String existing = CookieManager.getInstance().getCookie(baseUrl);
                         if (existing == null || existing.isEmpty()) {
@@ -171,7 +198,7 @@ public class FoliaOfmPlugin extends Plugin {
                         }
                     }
                     JSObject result = new JSObject();
-                    result.put("ok", response.isSuccessful() || response.isRedirect());
+                    result.put("ok", response.isSuccessful());
                     result.put("status", response.code());
                     call.resolve(result);
                 } catch (Exception error) {
