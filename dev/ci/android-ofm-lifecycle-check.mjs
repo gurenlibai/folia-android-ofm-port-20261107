@@ -156,12 +156,41 @@ ok('force-stop stopped the service');
 sh('adb shell am start -W -n top.izuna.foliamajor/.MainActivity >/dev/null');
 const deadline = Date.now() + 120000;
 let recovered = 0;
+let lastStatus = null;
+const statusDump = async () => {
+  try {
+    return await evaluate(`(async () => {
+      const ofm = window.Capacitor?.Plugins?.FoliaOfm;
+      if (!ofm) return { bridge: false };
+      const status = await ofm.status();
+      let log = '';
+      try { log = (await ofm.logTail({ lines: 60 })).text || ''; } catch { /* keep going */ }
+      return { status, log: log.slice(-2000) };
+    })()`);
+  } catch {
+    return null; // WebView not debuggable yet — keep polling.
+  }
+};
 while (Date.now() < deadline) {
   recovered = await health();
   if (recovered === 200) break;
+  // Fail fast with the service's own verdict instead of waiting out the
+  // window: a startup failure writes failed:true + error to the status file.
+  if (lastStatus?.failed) {
+    const dump = await statusDump();
+    fail(`embedded service reported startup failure after restart: ${lastStatus.error || 'unknown'}\nstatus=${JSON.stringify(dump?.status || lastStatus)}\n--- ofm.log tail ---\n${dump?.log || '(unavailable)'}`);
+  }
+  lastStatus = await evaluate(`(async () => {
+    const ofm = window.Capacitor?.Plugins?.FoliaOfm;
+    if (!ofm) return { bridge: false };
+    return await ofm.status();
+  })()`).catch(() => null);
   await sleep(2000);
 }
-if (recovered !== 200) fail(`service did not recover after restart; health HTTP ${recovered}`);
+if (recovered !== 200) {
+  const dump = await statusDump();
+  fail(`service did not recover after restart; health HTTP ${recovered}; last status=${JSON.stringify(dump?.status || lastStatus)}\n--- ofm.log tail ---\n${dump?.log || '(unavailable)'}`);
+}
 ok('crash recovery: service back after force-stop + relaunch');
 // Give the WebView a moment to finish launching before CDP attaches.
 await sleep(5000);
