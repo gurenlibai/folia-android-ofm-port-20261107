@@ -11,6 +11,13 @@
  * `OPENCODE_LANE_CHECKS_PASSED` marker for the vitest wrapper to assert on.
  */
 import assert from 'node:assert/strict';
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+if (nodeMajor < 24) {
+  // package.json engines is >=24 and CI plus the embedded runtime are Node 24;
+  // upstream's standalone suites rely on newer Node internals (e.g. undici).
+  console.error(`[check] Node >= 24 required by package.json engines, running ${process.versions.node}`);
+  process.exit(1);
+}
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

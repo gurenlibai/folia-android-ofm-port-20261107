@@ -138,6 +138,27 @@ const expression = `(async () => {
     throw new Error('routing chain HTTP ' + chain.status + ': ' + decode(chain.bodyBase64).slice(0, 300));
   }
 
+  // Gateway auth fence: both protocol surfaces must refuse unauthenticated
+  // callers before touching any upstream.
+  const fenceModels = await call(status.url + '/v1/models', 'GET', '');
+  if (fenceModels.status !== 401) throw new Error('unauthenticated /v1/models answered HTTP ' + fenceModels.status + ' instead of 401');
+  const fenceBody = JSON.stringify({ model: pick.id, max_tokens: 64,
+    messages: [{ role: 'user', content: 'Reply with only the word OK.' }] });
+  const fenceMessages = await call(status.url + '/v1/messages', 'POST', fenceBody);
+  if (fenceMessages.status !== 401) throw new Error('unauthenticated /v1/messages answered HTTP ' + fenceMessages.status + ' instead of 401');
+
+  // Anthropic Messages adapter live on device: x-api-key auth in, an
+  // Anthropic-shaped message out (id, type, content blocks, stop_reason).
+  const anthropic = await call(status.url + '/v1/messages', 'POST', fenceBody, { 'x-api-key': key });
+  if (anthropic.status !== 200) throw new Error('anthropic adapter HTTP ' + anthropic.status + ': ' + decode(anthropic.bodyBase64).slice(0, 300));
+  const message = JSON.parse(decode(anthropic.bodyBase64));
+  if (message.type !== 'message' || !Array.isArray(message.content) || !message.content.length) {
+    throw new Error('anthropic adapter returned a non-Anthropic body: ' + decode(anthropic.bodyBase64).slice(0, 300));
+  }
+  const messageText = message.content.filter(block => block.type === 'text').map(block => block.text || '').join('');
+  if (!messageText.trim()) throw new Error('anthropic adapter returned no text content');
+  if (!message.stop_reason) throw new Error('anthropic adapter response missing stop_reason');
+
   // Cancellation: start a long native stream, cancel on the first chunk and
   // require the terminal event to report cancelled, then re-probe health so a
   // cancel that took the service down cannot pass.
@@ -174,7 +195,8 @@ const expression = `(async () => {
     modelCount: probe.modelCount, model: pick.id, chatStatus: chat.status,
     finishReason: choice?.finish_reason, responseNonempty: true,
     streamLines: stream.count, streamHadData: stream.text.includes('data:'),
-    opencodeOutcome, routingOutcome, cancelVerified: cancel.cancelled
+    opencodeOutcome, routingOutcome, anthropicOutcome: 'ok', authFence: '401/401',
+    cancelVerified: cancel.cancelled
   };
 })()`;
 
