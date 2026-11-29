@@ -1,15 +1,18 @@
 // dev/ci/android-ofm-lifecycle-check.mjs
-// S5 Android special verification, runner-side over adb + the loopback
-// management HTTP surface (no CDP needed):
+// S5 Android special verification, runner-side over adb + CDP:
 //
 //   1. loopback binding — the OFM listener must be 127.0.0.1:18900 only,
 //      never a wildcard bind (the app is a personal device service);
-//   2. backgrounding   — HOME must not kill or disconnect the service;
+//   2. backgrounding   — HOME must not kill or disconnect the service
+//      (health over the adb forward, no WebView needed);
 //   3. foregrounding   — relaunching the activity leaves it healthy;
 //   4. crash recovery  — force-stop + relaunch restarts the embedded Node
 //      runtime (OfmRuntimeService is START_STICKY; MainActivity starts it);
 //   5. persistence     — a settings write and the local API key survive the
-//      restart (the probe value is written, verified, then restored);
+//      restart (the probe value is written, verified, then restored).
+//      Management calls go through the WebView's FoliaNative bridge: the
+//      session cookie lives in the native CookieManager (the UI never holds
+//      keys), so a bare runner-side request is 401 by design;
 //   6. ABI coverage    — the debug APK ships arm64-v8a + x86_64 at minimum.
 //
 // Runs after the two smoke scripts inside android-emulator-smoke.sh.
@@ -33,12 +36,64 @@ const health = async () => {
   }
 };
 
-const management = async (pathname, init) => {
-  const response = await fetch(`${BASE}${pathname}`, init);
-  const text = await response.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch { /* non-JSON is surfaced by status */ }
-  return { status: response.status, body, text };
+// One-shot CDP evaluate against the app's debug WebView. Re-forwards the
+// port on every call so a relaunch (new pid, new webview socket) works.
+const evaluate = async (expression) => {
+  const pid = sh('adb shell pidof top.izuna.foliamajor').replace(/\r/g, '').split(/\s+/)[0];
+  if (!pid) throw new Error('app process not running; cannot attach CDP');
+  sh(`adb forward tcp:9222 localabstract:webview_devtools_remote_${pid}`);
+  const targets = await fetch('http://127.0.0.1:9222/json').then((response) => response.json());
+  const target = targets.find((item) => (item.type === 'page' || item.type === 'webview') && item.webSocketDebuggerUrl);
+  if (!target) throw new Error(`no debuggable WebView; types: ${targets.map((item) => item.type).join(',')}`);
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  try {
+    const response = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('CDP evaluate timed out')), 60_000);
+      socket.addEventListener('message', (event) => {
+        const message = JSON.parse(String(event.data));
+        if (message.id !== 1) return;
+        clearTimeout(timer);
+        resolve(message);
+      });
+      socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    });
+    if (response.error || response.result?.exceptionDetails) {
+      throw new Error(JSON.stringify(response.error || response.result.exceptionDetails).slice(0, 500));
+    }
+    return response.result?.result?.value;
+  } finally {
+    socket.close();
+  }
+};
+
+// Management call through the native bridge (CookieManager attaches the
+// HttpOnly console session; the UI never sees keys or cookies).
+const management = async (pathname, { method = 'GET', body = '' } = {}) => {
+  const expression = `(async () => {
+    const native = window.Capacitor?.Plugins?.FoliaNative;
+    if (!native?.httpRequest) throw new Error('FoliaNative bridge unavailable');
+    const response = await native.httpRequest({
+      url: ${JSON.stringify(BASE + pathname)},
+      method: ${JSON.stringify(method)},
+      bodyText: ${JSON.stringify(body)},
+      bodyBase64: '',
+      redirect: 'follow',
+      timeoutMs: 30000,
+      headers: ${JSON.stringify(body ? { accept: 'application/json', 'content-type': 'application/json' } : { accept: 'application/json' })},
+    });
+    const bytes = Uint8Array.from(atob(response.bodyBase64 || ''), c => c.charCodeAt(0));
+    const text = new TextDecoder().decode(bytes);
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* surfaced via status */ }
+    return { status: response.status, body: json, text: text.slice(0, 400) };
+  })()`;
+  const result = await evaluate(expression);
+  if (!result || typeof result.status !== 'number') throw new Error(`management ${pathname}: bad bridge response ${JSON.stringify(result)}`);
+  return result;
 };
 
 sh('adb forward tcp:18900 tcp:18900');
@@ -78,18 +133,17 @@ ok('app foregrounded, service healthy');
 // 4) Settings + key persistence across a crash-style restart. Write a
 // probe value first so the post-restart read proves the write path too.
 const preSummary = await management('/api/management/summary');
-if (preSummary.status !== 200) fail(`summary before restart HTTP ${preSummary.status}`);
+if (preSummary.status !== 200) fail(`summary before restart HTTP ${preSummary.status}: ${preSummary.text}`);
 const preSettings = preSummary.body?.settings || {};
 const preKey = await management('/api/management/key');
-if (preKey.status !== 200 || !preKey.body?.key) fail(`local key before restart HTTP ${preKey.status}`);
+if (preKey.status !== 200 || !preKey.body?.key) fail(`local key before restart HTTP ${preKey.status}: ${preKey.text}`);
 const originalProbe = Number(preSettings.probeIntervalMinutes ?? 0);
 const targetProbe = originalProbe === 15 ? 30 : 15;
 const patched = await management('/api/management/settings', {
   method: 'POST',
-  headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ probeIntervalMinutes: targetProbe }),
 });
-if (patched.status !== 200) fail(`settings write HTTP ${patched.status}: ${patched.text.slice(0, 200)}`);
+if (patched.status !== 200) fail(`settings write HTTP ${patched.status}: ${patched.text}`);
 ok(`wrote probeIntervalMinutes=${targetProbe}`);
 
 // 5) Crash recovery: force-stop kills the process tree; a manual relaunch
@@ -109,23 +163,24 @@ while (Date.now() < deadline) {
 }
 if (recovered !== 200) fail(`service did not recover after restart; health HTTP ${recovered}`);
 ok('crash recovery: service back after force-stop + relaunch');
+// Give the WebView a moment to finish launching before CDP attaches.
+await sleep(5000);
 
 // 6) The write and the key survived the restart.
 const postSummary = await management('/api/management/summary');
 const postProbe = Number((postSummary.body?.settings || {}).probeIntervalMinutes ?? -1);
-if (postProbe !== targetProbe) fail(`probeIntervalMinutes did not persist: ${postProbe} != ${targetProbe}`);
+if (postProbe !== targetProbe) fail(`probeIntervalMinutes did not persist: ${postProbe} != ${targetProbe} (${postSummary.status}: ${postSummary.text})`);
 const postKey = await management('/api/management/key');
-if (postKey.status !== 200 || !postKey.body?.key) fail(`local key missing after restart HTTP ${postKey.status}`);
+if (postKey.status !== 200 || !postKey.body?.key) fail(`local key missing after restart HTTP ${postKey.status}: ${postKey.text}`);
 if (postKey.body.key !== preKey.body.key) fail('local API key changed across restart');
 ok('settings write and local API key persisted across restart');
 
 if (originalProbe > 0 && originalProbe !== targetProbe) {
   const restore = await management('/api/management/settings', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ probeIntervalMinutes: originalProbe }),
   });
-  if (restore.status !== 200) fail(`probe restore HTTP ${restore.status}: ${restore.text.slice(0, 200)}`);
+  if (restore.status !== 200) fail(`probe restore HTTP ${restore.status}: ${restore.text}`);
   ok(`restored probeIntervalMinutes=${originalProbe}`);
 }
 
