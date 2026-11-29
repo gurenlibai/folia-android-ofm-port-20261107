@@ -34,8 +34,20 @@ function post(eventName, payload) {
 
 async function main() {
     const dataDir = path.join(app.datadir(), 'ofm');
-    const logFile = path.join(dataDir, 'ofm.log');
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    // Android reaches app storage through the /data/user/0 -> /data/data
+    // symlink. The upstream managed-storage guard (library.mjs inspect)
+    // lstat-walks every path ancestor and refuses symlinks, which killed the
+    // service at startup with "Symlinks are not allowed in managed storage".
+    // Hand the service the canonical path; both paths address the same files,
+    // so the Capacitor half keeps finding the status file either way.
+    let canonicalDataDir = dataDir;
+    try {
+        canonicalDataDir = fs.realpathSync(dataDir);
+    } catch {
+        // Keep the raw path so the service still reports the real failure.
+    }
+    const logFile = path.join(canonicalDataDir, 'ofm.log');
 
     // Node's stdout is forwarded to logcat by the runtime, but logcat rotates and
     // users cannot read it. Keep an app-private tail for the diagnostics panel.
@@ -69,7 +81,7 @@ async function main() {
     };
 
     const { startStandalone } = await import('./ofm/packages/standalone/service.mjs');
-    const service = await startStandalone({ dataDir, host: '127.0.0.1', port, refresh: true, logger });
+    const service = await startStandalone({ dataDir: canonicalDataDir, host: '127.0.0.1', port, refresh: true, logger });
     // The listener is up: publish status immediately. `startStandalone` returns
     // `port`/`url`/`managementUrl` on the service object; there is no `listener`
     // property. Reading the wrong field used to throw here and leave the app
@@ -84,7 +96,7 @@ async function main() {
         failed: false,
         error: '',
     };
-    writeStatus(dataDir, status);
+    writeStatus(canonicalDataDir, status);
     process.stdout.write(`OFM_READY ${JSON.stringify({ port: status.port, version: status.version })}\n`);
     post('ofm-ready', status);
 
