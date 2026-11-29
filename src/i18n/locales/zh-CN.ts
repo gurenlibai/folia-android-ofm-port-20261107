@@ -2629,7 +2629,7 @@ export default {
     "freeModelProvider": "免费模型（Kilo）",
     "freeModelSelect": "模型",
     "freeModelCatalogFailed": "模型列表加载失败，请检查网络后重新打开设置。",
-    "freeModelPrivacy": "歌词和提示词只会经本机免费模型服务转发给你所选的上游模型提供商，可能被记录或用于改进服务；请勿发送敏感内容。",
+    "freeModelPrivacy": "歌词和提示词只会经本机免费模型服务转发：你所选的上游模型提供商按你的选择接收；免费车道（匿名、Kilo、OpenCode 等）由服务自动选择第三方免费端点，上游可能将其记录或用于改进服务；请勿发送敏感内容。",
     "freeModelNoKey": "无需 API Key；可用性和额度取决于上游。",
     "ofmService": "本机免费模型服务",
     "ofmServiceStarting": "正在启动内置服务（首次启动需加载模型目录）…",

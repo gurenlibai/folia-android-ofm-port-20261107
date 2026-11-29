@@ -2628,7 +2628,7 @@ export default {
     "freeModelProvider": "Free models (Kilo)",
     "freeModelSelect": "Model",
     "freeModelCatalogFailed": "Could not load models. Check your connection and reopen settings.",
-    "freeModelPrivacy": "Lyrics and prompts are forwarded by the on-device service only to the upstream provider you selected; they may be logged or used to improve services. Do not send sensitive content.",
+    "freeModelPrivacy": "Lyrics and prompts are forwarded only by the on-device service: providers you selected receive them as chosen; free lanes (anonymous, Kilo, OpenCode, …) are routed by the service to third-party free endpoints automatically, which may log them or use them to improve services. Do not send sensitive content.",
     "freeModelNoKey": "No API key required; availability and limits depend on the provider.",
     "ofmService": "On-device free-model service",
     "ofmServiceStarting": "Starting the built-in service (first launch loads the catalog)…",

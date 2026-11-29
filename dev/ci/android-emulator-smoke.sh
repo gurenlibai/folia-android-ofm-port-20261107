@@ -15,3 +15,6 @@ test -n "$pid"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_${pid}"
 node dev/ci/android-native-ai-smoke.mjs
 node dev/ci/android-ofm-embedded-smoke.mjs
+# S5 Android special: loopback binding, background/foreground survival,
+# crash recovery, settings/key persistence, APK ABI coverage.
+node dev/ci/android-ofm-lifecycle-check.mjs
