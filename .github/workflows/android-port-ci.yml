@@ -41,6 +41,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Maven Central rate-limits shared runner IPs (observed HTTP 429 on
+      # repo.maven.apache.org); cache Gradle dependencies so repeat builds
+      # do not re-download artifacts.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
