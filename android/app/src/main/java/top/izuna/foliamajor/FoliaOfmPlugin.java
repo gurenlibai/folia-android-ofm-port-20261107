@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -54,6 +55,13 @@ public class FoliaOfmPlugin extends Plugin {
 
     private final AtomicInteger streamIds = new AtomicInteger(0);
     private final Map<String, Call> streams = new ConcurrentHashMap<>();
+    /**
+     * Terminal-once guard: every stream emits exactly one ofmStreamEnd.
+     * Without it, OkHttp's onFailure (fired by cancel()) can race
+     * cancelStream's own end event and deliver cancelled=false first —
+     * observed as a flaky emulator-smoke cancel check (run 46234791344).
+     */
+    private final Set<String> endedStreams = ConcurrentHashMap.newKeySet();
 
     private File dataDir() {
         return new File(getContext().getFilesDir(), DATA_DIR);
@@ -314,6 +322,11 @@ public class FoliaOfmPlugin extends Plugin {
     }
 
     private void emitEnd(String id, int status, boolean cancelled, String error) {
+        // First terminal event wins; later duplicates (cancel vs onFailure)
+        // are dropped. The size cap is only a leak guard for ids that never
+        // reach a racing emitter.
+        if (endedStreams.size() >= 512) endedStreams.clear();
+        if (!endedStreams.add(id)) return;
         JSObject end = new JSObject();
         end.put("requestId", id);
         end.put("status", status);
@@ -325,9 +338,11 @@ public class FoliaOfmPlugin extends Plugin {
     @PluginMethod
     public void cancelStream(PluginCall call) {
         String id = call.getString("requestId", "");
+        // Claim the terminal event BEFORE cancelling: cancel() can trigger
+        // onFailure synchronously enough to emit cancelled=false first.
+        emitEnd(id == null ? "" : id, -1, true, "");
         Call running = id == null ? null : streams.remove(id);
         if (running != null) running.cancel();
-        emitEnd(id == null ? "" : id, -1, true, "");
         call.resolve();
     }
 }
