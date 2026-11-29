@@ -87,11 +87,67 @@ const expression = `(async () => {
     }).catch(error => { clearTimeout(timer); reject(error); });
   });
 
+  // OpenCode anonymous lane: the catalog must expose the pinned free id, and
+  // the upstream answer must be either a real completion or OpenCode's own
+  // free-tier quota verdict passed through untouched — never a rejection that
+  // would indicate mis-shaped requests. Region/subscription gates stay intact
+  // by design; this smoke never works around them.
+  const ocModel = models.find(m => m.id === 'deepseek-v4.1-flash-free');
+  if (!ocModel) throw new Error('catalog lost the OpenCode free id deepseek-v4.1-flash-free');
+  const ocBody = JSON.stringify({ model: ocModel.id, stream: false, max_tokens: 256,
+    messages: [{ role: 'user', content: 'Reply with only the word OK.' }] });
+  const oc = await call(status.url + '/v1/chat/completions', 'POST', ocBody, { authorization: 'Bearer ' + key });
+  let opencodeOutcome = '';
+  if (oc.status === 200) {
+    const ocResult = JSON.parse(decode(oc.bodyBase64));
+    const ocContent = typeof ocResult.choices?.[0]?.message?.content === 'string' ? ocResult.choices[0].message.content : '';
+    if (!ocContent.trim()) throw new Error('OpenCode lane returned 200 with no content');
+    opencodeOutcome = 'ok';
+  } else if (oc.status === 429) {
+    const ocError = JSON.parse(decode(oc.bodyBase64)).error || {};
+    if (ocError.code !== 'RATE_LIMIT') throw new Error('OpenCode lane unexpected 429: ' + JSON.stringify(ocError));
+    opencodeOutcome = 'rate-limited';
+  } else {
+    throw new Error('OpenCode lane HTTP ' + oc.status + ': ' + decode(oc.bodyBase64).slice(0, 300));
+  }
+
+  // Cancellation: start a long native stream, cancel on the first chunk and
+  // require the terminal event to report cancelled, then re-probe health so a
+  // cancel that took the service down cannot pass.
+  const cancel = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('cancel test timed out')), 120000);
+    let sawChunk = false;
+    const finish = value => { clearTimeout(timer); resolve(value); };
+    const fail = error => { clearTimeout(timer); reject(error); };
+    (async () => {
+      await ofm.addListener('ofmStreamChunk', event => {
+        if (event.requestId !== 'smoke-cancel' || sawChunk) return;
+        sawChunk = true;
+        ofm.cancelStream({ requestId: 'smoke-cancel' }).catch(() => {});
+      });
+      await ofm.addListener('ofmStreamEnd', event => {
+        if (event.requestId !== 'smoke-cancel') return;
+        finish({ cancelled: event.cancelled, status: event.status, sawChunk });
+      });
+      await ofm.httpStream({
+        url: status.url + '/v1/chat/completions', method: 'POST', requestId: 'smoke-cancel',
+        headers: { 'content-type': 'application/json', accept: 'text/event-stream', authorization: 'Bearer ' + key },
+        bodyText: JSON.stringify({ model: pick.id, stream: true, max_tokens: 4096,
+          messages: [{ role: 'user', content: 'Count from 1 to 300, one number per line. Do not stop before 300.' }] })
+      });
+    })().catch(fail);
+  });
+  if (!cancel.sawChunk) throw new Error('cancel test saw no chunks before the stream ended');
+  if (!cancel.cancelled) throw new Error('cancel test ended without cancelled=true (status ' + cancel.status + ')');
+  const afterCancel = await ofm.probe();
+  if (afterCancel.healthStatus !== 200) throw new Error('health after cancel HTTP ' + afterCancel.healthStatus);
+
   return {
     version: status.version, port: status.port, healthStatus: probe.healthStatus,
     modelCount: probe.modelCount, model: pick.id, chatStatus: chat.status,
     finishReason: choice?.finish_reason, responseNonempty: true,
-    streamLines: stream.count, streamHadData: stream.text.includes('data:')
+    streamLines: stream.count, streamHadData: stream.text.includes('data:'),
+    opencodeOutcome, cancelVerified: cancel.cancelled
   };
 })()`;
 
