@@ -31,6 +31,6 @@ export default defineConfig({
     // 而不是「机器正好忙」。
     testTimeout: 20_000,
     hookTimeout: 20_000,
-    include: ['test/unit/**/*.test.ts']
+    include: ['test/unit/**/*.test.ts', 'test/unit/**/*.test.tsx']
   }
 });

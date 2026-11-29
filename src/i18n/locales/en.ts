@@ -5113,5 +5113,150 @@ export default {
         "keyboardOutcome": "Press {{mod}} + K and the same window opens."
       }
     }
+  },
+  "ofm": {
+    "managerTitle": "Our Free Model manager",
+    "loading": "Loading…",
+    "refresh": "Refresh",
+    "loadError": "Failed to load: {{message}}",
+    "save": "Save",
+    "saved": "Saved",
+    "remove": "Remove",
+    "on": "On",
+    "off": "Off",
+    "reveal": "Reveal",
+    "hide": "Hide",
+    "tab": {
+      "free": "Free models",
+      "eac": "EAC models",
+      "channels": "Free channels",
+      "dashboard": "Dashboard",
+      "log": "Request log",
+      "gateway": "Gateway",
+      "aggregate": "Aggregate",
+      "token": "Token saver",
+      "routing": "Routing",
+      "upgrade": "Upgrade",
+      "recommended": "Recommended"
+    },
+    "availability": {
+      "unknown": "Unknown",
+      "ok": "Available",
+      "limited": "Rate-limited",
+      "error": "Error"
+    },
+    "free": {
+      "waterLevel": "Available model share",
+      "waterLevelValue": "Level {{percent}}%",
+      "refresh": "Refresh catalog",
+      "refreshProbe": "Refresh & probe",
+      "test": "Test",
+      "testOk": "{{model}} passed",
+      "testFail": "{{model}} failed: {{message}}",
+      "empty": "Catalog is empty"
+    },
+    "eac": {
+      "desc": "EAC authorization is issued and verified by the server; this page only reflects server state and never bypasses host or server authorization.",
+      "authorized": "Authorized ({{user}})",
+      "unauthorized": "Not authorized",
+      "startLogin": "Start login",
+      "cancelLogin": "Cancel login",
+      "logout": "Log out",
+      "pending": "Waiting for browser authorization: {{link}}"
+    },
+    "channels": {
+      "desc": "Ten account-channel cards: sign-in state, account counts, model toggles and one-tap credit claims; credentials stay in the service.",
+      "accounts": "{{count}} accounts",
+      "enable": "Enable",
+      "disable": "Disable",
+      "claim": "Claim credits",
+      "toggled": "{{id}} is now {{state}}",
+      "claimed": "{{id}} claim result: {{count}}",
+      "empty": "The channel pack returned no channels"
+    },
+    "dashboard": {
+      "todayTokens": "Tokens today",
+      "allTokens": "Tokens all-time",
+      "avgSpeed": "Avg speed",
+      "tps": "{{value}} tok/s",
+      "successRate": "Success rate",
+      "savings": "Token savings",
+      "turns": "Turns",
+      "model": "Model",
+      "calls": "Calls",
+      "tpsShort": "tok/s",
+      "ttft": "TTFT",
+      "empty": "No stats yet"
+    },
+    "log": {
+      "desc": "Last {{count}} request lines (failures in red; hover for the reason)",
+      "empty": "Log is empty"
+    },
+    "gateway": {
+      "switch": "Inference service",
+      "endpoint": "Endpoint: {{endpoint}}",
+      "apiKey": "API key",
+      "rotate": "Rotate",
+      "confirmRotate": "Rotating invalidates old keys on other clients. Continue?",
+      "confirmRotateLan": "Rotating invalidates the old LAN relay key. Continue?",
+      "lan": "LAN relay",
+      "lanEnable": "Allow LAN access",
+      "lanPort": "Listen port",
+      "lanKey": "Relay key",
+      "saved": "Gateway settings saved",
+      "rotated": "Key rotated",
+      "clients": "Client接入",
+      "clientsDesc": "Other apps connect to this device at {{endpoint}} (Bearer uses the API key above)",
+      "modelsCount": "Connectable models: {{count}}"
+    },
+    "aggregate": {
+      "desc": "Third-party aggregate provider registry: enter a key, test connectivity, discover models.",
+      "configured": "Configured",
+      "unconfigured": "Not configured",
+      "modelCount": "{{count}} models",
+      "keyPlaceholder": "API key",
+      "saved": "Saved: {{detail}}",
+      "tested": "Test result: {{detail}}",
+      "discovered": "Discovery result: {{detail}}",
+      "test": "Test",
+      "discover": "Discover models",
+      "empty": "Registry is empty"
+    },
+    "token": {
+      "desc": "Compression and stream-recovery switches, plus savings from the local answers.",
+      "streamRecovery": "Stream failure recovery",
+      "savedPercent": "Saved",
+      "savedTokens": "Tokens saved",
+      "localAnswers": "The five local answers answer directly when offline, spending no upstream quota."
+    },
+    "routing": {
+      "desc": "Downgrade-chain editor: new chains omit the id (derived from the name); preview orders members by capability intersection.",
+      "created": "Chain created",
+      "namePlaceholder": "Chain name",
+      "members": "Chain members",
+      "create": "New downgrade chain",
+      "createAction": "Create",
+      "previewOrder": "Preview order: {{order}}",
+      "preview": "Preview",
+      "empty": "No routing groups yet"
+    },
+    "upgrade": {
+      "desc": "Check upstream versions. On Android the shipped artifact is the Folia APK — desktop hot reload and binary replacement do not apply.",
+      "current": "Current version",
+      "check": "Check for updates",
+      "available": "Update available: {{latest}}",
+      "upToDate": "Up to date",
+      "androidNote": "Android upgrades install a new Folia release; the embedded service ships inside the APK and is not hot-updated alone."
+    },
+    "recommended": {
+      "desc": "Three companion repositories; star, fork and last-push numbers read live from GitHub and the metrics block hides entirely when unreachable (never invented).",
+      "eacDesktop": "EAC Desktop: the server-authorized desktop host.",
+      "eacPack": "EAC Pack: authorization packs and distribution tools.",
+      "eacDesign": "EAC design: icons and visual guidelines.",
+      "stars": "★ {{count}}",
+      "forks": "Fork {{count}}",
+      "pushed": "Last push {{date}}",
+      "open": "Open repository"
+    }
   }
 } as const;

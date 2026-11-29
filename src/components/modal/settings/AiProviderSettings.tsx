@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { fetchFreeModels, type FreeModel } from '../../../services/ourFreeModelClient';
 import { isAiBridgeFetchAvailable } from '../../../services/aiNativeFetch';
 import FreeModelRoutingSettings from './FreeModelRoutingSettings';
+import OurFreeModelManager from './ourFreeModel/OurFreeModelManager';
 import { fetchOfmModelCatalog } from '../../../services/ofmGateway';
 import {
     isOfmRuntimeSupported,
@@ -311,6 +312,12 @@ const AiProviderSettings: React.FC<AiProviderSettingsProps> = ({ settingsCardCla
                 <div className="text-[10px] opacity-45 text-left" style={{ color: 'var(--text-secondary)' }}>
                     {settings.provider === 'our-free-model' ? t('options.freeModelNoKey') : t('options.aiKeyStoredLocally')}
                 </div>
+            </div>
+
+            {/* Eleven-page Our Free Model management UI (self-gates to the
+                native runtime; the desktop host keeps its own web shell). */}
+            <div className="mt-3">
+                <OurFreeModelManager settingsCardClass={settingsCardClass} isDaylight={isDaylight} />
             </div>
         </div>
     );

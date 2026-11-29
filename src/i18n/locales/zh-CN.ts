@@ -5112,5 +5112,150 @@ export default {
         "keyboardOutcome": "直接按 {{mod}} + K，打开的是同一个窗口。"
       }
     }
+  },
+  "ofm": {
+    "managerTitle": "Our Free Model 管理",
+    "loading": "加载中…",
+    "refresh": "刷新",
+    "loadError": "加载失败：{{message}}",
+    "save": "保存",
+    "saved": "已保存",
+    "remove": "删除",
+    "on": "开",
+    "off": "关",
+    "reveal": "显示",
+    "hide": "隐藏",
+    "tab": {
+      "free": "免费模型",
+      "eac": "EAC 模型",
+      "channels": "白嫖模型接入",
+      "dashboard": "数据看板",
+      "log": "运行日志",
+      "gateway": "网关设置",
+      "aggregate": "聚合渠道",
+      "token": "省 Token",
+      "routing": "路由",
+      "upgrade": "插件升级",
+      "recommended": "推荐项目"
+    },
+    "availability": {
+      "unknown": "未知",
+      "ok": "可用",
+      "limited": "限流",
+      "error": "错误"
+    },
+    "free": {
+      "waterLevel": "可用模型占比",
+      "waterLevelValue": "水位 {{percent}}%",
+      "refresh": "刷新目录",
+      "refreshProbe": "刷新并探测",
+      "test": "测试",
+      "testOk": "{{model}} 测试通过",
+      "testFail": "{{model}} 测试失败：{{message}}",
+      "empty": "目录为空"
+    },
+    "eac": {
+      "desc": "EAC 授权由服务端签发与校验，此页只反映服务端状态，不绕过任何主机或服务端授权。",
+      "authorized": "已授权（{{user}}）",
+      "unauthorized": "未授权",
+      "startLogin": "开始登录",
+      "cancelLogin": "取消登录",
+      "logout": "退出授权",
+      "pending": "等待浏览器完成授权：{{link}}"
+    },
+    "channels": {
+      "desc": "十个账号渠道卡片：登录态、账号数、模型开关与一键领取积分；凭据只保存在服务端。",
+      "accounts": "{{count}} 个账号",
+      "enable": "启用",
+      "disable": "停用",
+      "claim": "领取积分",
+      "toggled": "{{id}} 已{{state}}",
+      "claimed": "{{id}} 领取结果：{{count}}",
+      "empty": "渠道包未返回任何渠道"
+    },
+    "dashboard": {
+      "todayTokens": "今日 Token",
+      "allTokens": "全部 Token",
+      "avgSpeed": "平均生成速度",
+      "tps": "{{value}} tok/s",
+      "successRate": "成功率",
+      "savings": "省 Token 比例",
+      "turns": "轮次数",
+      "model": "模型",
+      "calls": "调用",
+      "tpsShort": "tok/s",
+      "ttft": "首字",
+      "empty": "还没有统计数据"
+    },
+    "log": {
+      "desc": "最近 {{count}} 行请求明细（失败标红，悬停看原因）",
+      "empty": "日志为空"
+    },
+    "gateway": {
+      "switch": "推理服务开关",
+      "endpoint": "端点：{{endpoint}}",
+      "apiKey": "API Key",
+      "rotate": "轮换",
+      "confirmRotate": "轮换后其他客户端的旧 Key 立即失效，确认？",
+      "confirmRotateLan": "轮换后局域网旧密钥立即失效，确认？",
+      "lan": "局域网转发中继",
+      "lanEnable": "允许局域网访问",
+      "lanPort": "监听端口",
+      "lanKey": "中继密钥",
+      "saved": "网关设置已保存",
+      "rotated": "密钥已轮换",
+      "clients": "接入客户端",
+      "clientsDesc": "其他应用接入本机：{{endpoint}}（Bearer 使用上方 API Key）",
+      "modelsCount": "可接入模型：{{count}} 个"
+    },
+    "aggregate": {
+      "desc": "第三方聚合提供商注册表：填写 Key、测试连通、发现模型。",
+      "configured": "已配置",
+      "unconfigured": "未配置",
+      "modelCount": "{{count}} 个模型",
+      "keyPlaceholder": "API Key",
+      "saved": "已保存：{{detail}}",
+      "tested": "测试结果：{{detail}}",
+      "discovered": "发现结果：{{detail}}",
+      "test": "测试",
+      "discover": "发现模型",
+      "empty": "注册表为空"
+    },
+    "token": {
+      "desc": "压缩与流式恢复开关，以及本地应答的节省统计。",
+      "streamRecovery": "流式失败恢复",
+      "savedPercent": "已节省",
+      "savedTokens": "节省 Token",
+      "localAnswers": "五个本地应答在无网时直接生效，不消耗上游额度。"
+    },
+    "routing": {
+      "desc": "降级链编辑器：新建时不带 id（按名称派生），成员顺序按能力交集预览。",
+      "created": "路由组已创建",
+      "namePlaceholder": "链名称",
+      "members": "链成员",
+      "create": "新建降级链",
+      "createAction": "创建",
+      "previewOrder": "预览顺序：{{order}}",
+      "preview": "预览",
+      "empty": "还没有路由组"
+    },
+    "upgrade": {
+      "desc": "检查上游版本。安卓上交付物是 Folia APK，桌面热重载与二进制替换不适用。",
+      "current": "当前版本",
+      "check": "检查更新",
+      "available": "有新版本：{{latest}}",
+      "upToDate": "已是最新",
+      "androidNote": "安卓升级 = 安装新的 Folia 发布包；内嵌服务随 APK 一起发布，不单独热更新。"
+    },
+    "recommended": {
+      "desc": "三个伴生仓库；Star / Fork / 最近提交实时取自 GitHub，取不到就整块不显示（绝不编造数字）。",
+      "eacDesktop": "EAC 桌面端：服务端授权的桌面宿主。",
+      "eacPack": "EAC 打包：授权包与分发工具。",
+      "eacDesign": "EAC 设计资源：图标与视觉规范。",
+      "stars": "★ {{count}}",
+      "forks": "Fork {{count}}",
+      "pushed": "最近提交 {{date}}",
+      "open": "打开仓库"
+    }
   }
 } as const;

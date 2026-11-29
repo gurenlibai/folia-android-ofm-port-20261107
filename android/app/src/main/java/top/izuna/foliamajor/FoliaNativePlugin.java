@@ -306,7 +306,12 @@ public class FoliaNativePlugin extends Plugin {
             }
             // OkHttp has no cookie jar here, so carry the WebView cookie store
             // ourselves unless the caller injected an explicit Cookie header.
-            if (headers == null || headers.optString("cookie") == null) {
+            // optString(name) defaults to "" (never null), so the missing-header
+            // check has to use the has() form — otherwise every request that
+            // carries any header silently skips the stored cookies, which is
+            // exactly what the management session (HttpOnly, Path=/api/management)
+            // needs.
+            if (headers == null || !headers.has("cookie")) {
                 String storedCookies = CookieManager.getInstance().getCookie(url);
                 if (storedCookies != null && !storedCookies.isEmpty()) {
                     builder.header("Cookie", storedCookies);
