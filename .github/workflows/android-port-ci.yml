@@ -74,6 +74,33 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      # Release signing (S6): the keystore and its properties live only in
+      # Actions secrets — never in git. build.gradle picks them up through
+      # android/keystore.properties (hasReleaseKeystore) and signs
+      # assembleRelease; apksigner then prints the certificate so the log
+      # itself is the signature evidence.
+      - name: Build and sign release APK
+        env:
+          FOLIA_RELEASE_KEYSTORE_B64: ${{ secrets.FOLIA_RELEASE_KEYSTORE_B64 }}
+          FOLIA_KEYSTORE_PROPS_B64: ${{ secrets.FOLIA_KEYSTORE_PROPS_B64 }}
+        run: |
+          set -euo pipefail
+          test -n "$FOLIA_RELEASE_KEYSTORE_B64" || { echo 'missing FOLIA_RELEASE_KEYSTORE_B64 secret'; exit 1; }
+          test -n "$FOLIA_KEYSTORE_PROPS_B64" || { echo 'missing FOLIA_KEYSTORE_PROPS_B64 secret'; exit 1; }
+          printf '%s' "$FOLIA_RELEASE_KEYSTORE_B64" | base64 -d > android/folia-release.keystore
+          printf '%s' "$FOLIA_KEYSTORE_PROPS_B64" | base64 -d > android/keystore.properties
+          sed -i "s|^storeFile=.*|storeFile=$GITHUB_WORKSPACE/android/folia-release.keystore|" android/keystore.properties
+          chmod +x android/gradlew
+          (cd android && ./gradlew --no-daemon --max-workers=2 -Dorg.gradle.java.home="$JAVA_HOME" assembleRelease)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk 2>/dev/null \
+            || "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+          rm -f android/folia-release.keystore android/keystore.properties
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folia-android-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
   emulator-smoke:
     needs: android
     runs-on: ubuntu-latest
