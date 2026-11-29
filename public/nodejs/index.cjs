@@ -80,6 +80,30 @@ async function main() {
         error: message => process.stderr.write(`[ofm] ${message}\n`),
     };
 
+    // Stale-lock reclaim for the Android single-process model: force-stop and
+    // OOM kills leave service.lock behind, and the upstream reclaim path
+    // refuses to touch it when the recorded pid cannot be proven dead
+    // (pid reuse by a foreign process answers EPERM, and a non-linux
+    // process.platform would skip the guard entirely). The data dir is
+    // app-private, the app has no process splits, and force-stop has already
+    // killed every process in it — so a leftover lock at our cold start is
+    // always stale. Remove it before the upstream lock logic runs; the
+    // upstream guard remains the authority for any concurrent instance.
+    try {
+        const staleLock = path.join(canonicalDataDir, 'service.lock');
+        const owner = JSON.parse(fs.readFileSync(staleLock, 'utf8'));
+        if (owner && owner.pid !== process.pid) fs.unlinkSync(staleLock);
+    } catch (error) {
+        if (error.code === 'ENOENT') {
+            // No leftover lock — the normal first-boot path.
+        } else if (error instanceof SyntaxError) {
+            // Unparseable lock can only be leftover garbage from a killed run.
+            try { fs.unlinkSync(path.join(canonicalDataDir, 'service.lock')); } catch {}
+        } else {
+            logger.warn('stale service.lock probe failed: ' + (error && error.message ? error.message : String(error)));
+        }
+    }
+
     const { startStandalone } = await import('./ofm/packages/standalone/service.mjs');
     const service = await startStandalone({ dataDir: canonicalDataDir, host: '127.0.0.1', port, refresh: true, logger });
     // The listener is up: publish status immediately. `startStandalone` returns
